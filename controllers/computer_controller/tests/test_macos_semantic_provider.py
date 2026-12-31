@@ -1365,6 +1365,24 @@ class MacAxSemanticProviderTests(unittest.TestCase):
         self.assertEqual(children.total_count, 6_000)
         self.assertEqual(ApplicationServices.requested, 4_999)
 
+    def test_windows_fall_back_to_direct_ax_value_when_count_is_zero(self):
+        backend = object.__new__(PyObjCMacAxBackend)
+        backend._ax = mock.Mock()
+        backend._ax.kAXErrorSuccess = 0
+        backend._ax.AXUIElementGetAttributeValueCount.return_value = (0, 0)
+        backend._prepare_call = mock.Mock()
+        window = object()
+        backend.attribute = mock.Mock(return_value=MacAxAttributeValue.present((window,)))
+
+        values, count = backend._bounded_attribute_values(
+            object(), MacAxAttribute.WINDOWS, 10, 1_000,
+        )
+
+        self.assertEqual(values, (window,))
+        self.assertEqual(count, 1)
+        backend.attribute.assert_called_once()
+        backend._ax.AXUIElementCopyAttributeValues.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

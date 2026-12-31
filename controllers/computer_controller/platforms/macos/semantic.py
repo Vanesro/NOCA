@@ -818,6 +818,18 @@ class PyObjCMacAxBackend:
         limit: int,
         deadline_ns: int,
     ) -> tuple[tuple[object, ...], int]:
+        def direct_windows() -> tuple[tuple[object, ...], int]:
+            # Chromium can report zero for the paged AXWindows count while
+            # AXUIElementCopyAttributeValue still returns its windows.
+            observed = self.attribute(element, name, deadline_ns)
+            if observed.state != MacAxAttributeState.VALUE:
+                return (), 0
+            try:
+                values = tuple(observed.value or ())
+            except TypeError:
+                return (), 0
+            return values[:max(limit, 0)], len(values)
+
         self._prepare_call(element, deadline_ns)
         error, count = self._ax.AXUIElementGetAttributeValueCount(
             element,
@@ -829,11 +841,15 @@ class PyObjCMacAxBackend:
             self._ax.kAXErrorNoValue,
             self._ax.kAXErrorNotImplemented,
         }:
+            if name == MacAxAttribute.WINDOWS:
+                return direct_windows()
             return (), 0
         if error != self._ax.kAXErrorSuccess:
             self._raise_ax_error(error, f"count_{name.value}", deadline_ns)
         requested = min(max(limit, 0), max(0, int(count)))
         if requested == 0:
+            if name == MacAxAttribute.WINDOWS:
+                return direct_windows()
             return (), int(count)
         self._prepare_call(element, deadline_ns)
         error, values = self._ax.AXUIElementCopyAttributeValues(
